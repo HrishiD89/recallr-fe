@@ -49,6 +49,14 @@
   --color-outline: #6f7975;
   --color-on-primary-fixed: #002019;
 
+  /* Material Symbols ligature glyph sizes. The type ramp has no display sizes
+     for icons, so these three steps are declared here instead of using
+     arbitrary text-[Npx] values in components. */
+  --text-icon-xs: 14px;
+  --text-icon-sm: 16px;
+  --text-icon-md: 18px;
+  --text-icon-lg: 20px;
+
   --spacing-space-xs: 0.25rem;
   --spacing-space-sm: 0.5rem;
   --spacing-space-md: 1rem;
@@ -128,12 +136,22 @@
   body {
     margin: 0;
     padding: 0;
-    background-color: #fcf9f4;
-    color: #1c1c19;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
   }
 
   body {
     overscroll-behavior: none;
+  }
+
+  ::selection {
+    background-color: var(--color-secondary-container);
+    color: var(--color-on-surface);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 }
 

@@ -25,10 +25,12 @@ All data comes from a separate Spring Boot backend at `../recallr-backend`
 ## Architecture (the parts you can't guess)
 
 - **No router library.** Routes are parsed by `parseLocation()` in
-  `src/App.tsx` (hand-rolled `pushState`). Add routes there, not in a router.
-- **No state library and no axios.** All state lives in `src/App.tsx` and is
-  passed down as props to `src/components/*`. All HTTP is raw `fetch` wrapped
-  in `apiFetch()` in `src/api.ts`.
+  `src/routing.ts` (hand-rolled `pushState`). Add routes there, not in a router.
+- **No state library and no axios.** All state lives in `src/useWorkspace.ts`
+  (one custom hook); `src/App.tsx` only reads the URL and picks a page. Data is
+  passed down as props to `src/pages/*`, reusable pieces live in
+  `src/components/*`. All HTTP is raw `fetch` wrapped in `apiFetch()` in
+  `src/api.ts`.
 - **`src/api.ts` is the backend contract.** Backend DTOs are declared inline
   there and mapped to the view models in `src/types.ts`. When the backend shape
   changes, update the interfaces + mappers in `api.ts`, not the components.
@@ -45,8 +47,8 @@ All data comes from a separate Spring Boot backend at `../recallr-backend`
   of arbitrary values or default Tailwind scale.
 - Icons are **Material Symbols ligature names** inside
   `<span class="material-symbols-outlined">` (font loaded in `index.html`).
-  `lucide-react` is in `package.json` but unused in `src/` — follow the
-  Material Symbols pattern instead of importing from it.
+  `lucide-react` is only used in `src/pages/LoginView.tsx` (the password
+  show/hide eye) — follow the Material Symbols pattern everywhere else.
 - Fonts (Inter, Newsreader, Material Symbols) load from Google Fonts in
   `index.html` — no local font assets.
 

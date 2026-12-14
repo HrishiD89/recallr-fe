@@ -1,7 +1,6 @@
 import type { ChatMessage, ChatSourceRef, SavedItem, SharedItem, UserProfile } from "./types";
 
 const SESSION_KEY = "recallr_session_token";
-// Backend base URL; vite dev runs on port 5175 which the backend CORS config allows.
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "http://localhost:8080";
 
 export function getStoredToken(): string | null {
@@ -34,10 +33,15 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${url}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${url}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error("We couldn't reach Recallr. Check your connection and try again.");
+  }
 
   if (res.status === 401) {
     // JWT expired or invalid: drop the session so the app falls back to login.
@@ -47,12 +51,25 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     }
   }
 
-  const data = await res.json().catch(() => ({}));
+  // The backend sends 64-bit ids as bare JSON numbers. They exceed
+  // Number.MAX_SAFE_INTEGER, so JSON.parse would silently round them and break
+  // /item/:id routes. The reviver keeps the raw source text for unsafe
+  // integers so ids and contentId survive as strings.
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(text, (key, value, context?: { source?: string }) =>
+      typeof value === "number" && !Number.isSafeInteger(value) && context?.source
+        ? context.source
+        : value
+    );
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
+    const body = data as { error?: string; message?: string; detail?: string };
     throw new Error(
-      (data as { error?: string; message?: string })?.error ||
-        (data as { message?: string })?.message ||
-        `Request failed (${res.status})`
+      body?.message || body?.error || body?.detail || `Request failed (${res.status})`
     );
   }
   return data as T;
@@ -61,7 +78,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 // ---- Backend response shapes (Spring backend, /api/v1) ----
 
 interface BackendUser {
-  id: number;
+  id: number | string;
   username: string;
   tier: "FREE" | "PRO";
   shareToken: string | null;
@@ -74,7 +91,7 @@ interface BackendUser {
 }
 
 interface BackendContent {
-  id: number;
+  id: number | string;
   url: string;
   embedUrl: string | null;
   title: string | null;
@@ -89,7 +106,7 @@ interface BackendContent {
 }
 
 interface BackendRagSource {
-  contentId: number;
+  contentId: number | string;
   title: string | null;
   url: string;
   chunkIndex: number;
@@ -155,6 +172,7 @@ function mapContent(c: BackendContent): SavedItem {
     summary: c.description ?? "",
     createdAt: c.createdAt,
     relativeTime: relativeTime(c.createdAt),
+    embedUrl: c.embedUrl,
   };
 }
 
@@ -280,11 +298,14 @@ export async function sendChatMessage(
     method: "POST",
     body: JSON.stringify({ query: message }),
   });
+  const sources = Array.isArray(data.sources) ? data.sources : [];
+  // The backend strips inline "[Source N]" markers and returns the cited items in
+  // order. Number the chips [1], [2]… to match the source rows below the answer.
   const assistantMessage: ChatMessage = {
     id: `a_${Date.now()}`,
     role: "assistant",
-    content: data.answer,
-    sources: data.sources.map(
+    content: data.answer ?? "",
+    sources: sources.map(
       (s, i): ChatSourceRef => ({
         number: i + 1,
         itemId: String(s.contentId),

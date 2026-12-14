@@ -6,6 +6,7 @@ export interface SavedItem {
   userId: string;
   title: string;
   url: string;
+  embedUrl?: string | null;
   domain: string;
   author: string;
   type: ItemType;

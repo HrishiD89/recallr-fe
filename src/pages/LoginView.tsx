@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Eye, EyeOff } from 'lucide-react';
+import { errorMessage } from "../errors";
 
 
 interface LoginViewProps {
@@ -28,7 +29,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
         await onSignUp(username, password);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed.");
+      setError(errorMessage(err, "Authentication failed."));
     } finally {
       setSubmitting(false);
     }
@@ -45,7 +46,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
 
             <div
               aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1 bg-surface-container-low p-1 rounded-lg"
+              className="grid grid-cols-2 gap-space-xs bg-surface-container-low p-space-xs rounded-lg"
               role="tablist"
             >
               <button
@@ -56,7 +57,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
                   setMode("signin");
                   setError(null);
                 }}
-                className={`py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all cursor-pointer ${isSignIn
+                className={`py-space-sm px-space-sm rounded-lg font-label-lg text-label-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${isSignIn
                     ? "bg-surface-container-lowest text-on-surface shadow-sm"
                     : "text-secondary hover:text-on-surface"
                   }`}
@@ -71,7 +72,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
                   setMode("signup");
                   setError(null);
                 }}
-                className={`py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all cursor-pointer ${!isSignIn
+                className={`py-space-sm px-space-sm rounded-lg font-label-lg text-label-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${!isSignIn
                     ? "bg-surface-container-lowest text-on-surface shadow-sm"
                     : "text-secondary hover:text-on-surface"
                   }`}
@@ -98,7 +99,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="reader"
-                className="w-full bg-surface-container-low text-on-surface placeholder:text-outline font-body-md text-body-md rounded-lg px-3.5 py-2.5 focus:outline-none focus:bg-surface-container transition-colors"
+                className="w-full min-h-[44px] bg-surface-container-low text-on-surface placeholder:text-secondary font-body-md text-body-md rounded-lg px-space-md py-space-sm focus:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
             </div>
 
@@ -119,15 +120,16 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full bg-surface-container-low text-on-surface placeholder:text-outline font-body-md text-body-md rounded-lg px-3.5 py-2.5 pr-11 focus:outline-none focus:bg-surface-container transition-colors"
+                  className="w-full min-h-[44px] bg-surface-container-low text-on-surface placeholder:text-secondary font-body-md text-body-md rounded-lg pl-space-md pr-space-xl py-space-sm focus:bg-surface-container transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 flex items-center px-3.5 text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex items-center px-space-sm text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
               </div>
             </div>
@@ -141,7 +143,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full bg-primary-container text-on-primary font-label-lg text-label-lg rounded-lg py-2.5 px-4 hover:bg-primary transition-colors cursor-pointer mt-space-xs disabled:opacity-60"
+              className="w-full bg-primary-container text-on-primary font-label-lg text-label-lg rounded-lg py-space-sm px-space-md hover:bg-primary transition-colors cursor-pointer mt-space-xs disabled:opacity-60 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {submitting
                 ? isSignIn
@@ -152,7 +154,7 @@ export function LoginView({ onSignIn, onSignUp }: LoginViewProps) {
                   : "Create account"}
             </button>
 
-            <p className="font-body-sm text-body-sm text-secondary text-center">
+            <p className="font-body-sm text-body-sm text-secondary text-center text-pretty">
               {isSignIn
                 ? "Enter your username and password to open your library."
                 : "Choose a username and password to start your library."}
