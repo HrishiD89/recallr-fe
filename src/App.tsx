@@ -1,4 +1,6 @@
+import { ArrowLeft } from "lucide-react";
 import { AppShell, type AppRoute } from "./components/AppShell";
+import { Button } from "./components/ui/button";
 import { ChatView } from "./pages/ChatView";
 import { ItemView } from "./pages/ItemView";
 import { LibraryView } from "./pages/LibraryView";
@@ -15,9 +17,7 @@ export default function App() {
     user,
     items,
     itemsLoading,
-    messages,
-    chatSending,
-    chatError,
+    chat,
     navigate,
     handleSignIn,
     handleSignUp,
@@ -26,7 +26,8 @@ export default function App() {
     handleToggleRead,
     handleRetryItem,
     handleDeleteItem,
-    handleSendChat,
+    handleDeleteChat,
+    handleSaveNote,
     handleStudyItem,
     handleRevokeShare,
     handleRegenerateShare,
@@ -40,9 +41,10 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="font-headline-sm text-headline-sm text-on-surface tracking-tight">
-          recallr<span className="text-primary-container">.</span>
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex items-baseline gap-0.5">
+          <span className="text-lg font-semibold tracking-tight">recallr</span>
+          <span className="size-1.5 rounded-full bg-foreground" />
         </div>
       </div>
     );
@@ -71,7 +73,6 @@ export default function App() {
       {activeRoute === "library" && (
         <LibraryView
           items={items}
-          user={user}
           loading={itemsLoading}
           onSaveLink={handleSaveLink}
           onOpenItem={(id) => navigate(`/item/${encodeURIComponent(id)}`)}
@@ -89,18 +90,16 @@ export default function App() {
             onStudyItem={handleStudyItem}
             onRetryItem={handleRetryItem}
             onDeleteItem={handleDeleteItem}
+            onSaveNote={handleSaveNote}
+            chat={chat}
           />
         ) : (
-          <div className="w-full max-w-[780px] mx-auto px-space-lg pt-space-lg pb-space-xl flex flex-col gap-space-md">
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="inline-flex items-center gap-space-sm font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer w-fit rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <span className="material-symbols-outlined text-icon-md">arrow_back</span>
-              <span>Library</span>
-            </button>
-            <p className="font-body-lg text-body-lg text-on-surface-variant">
+          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-4 px-4 pt-8 pb-16">
+            <Button variant="ghost" size="sm" onClick={() => navigate("/")} className="-ml-2 gap-1.5 self-start">
+              <ArrowLeft className="size-4" />
+              Library
+            </Button>
+            <p className="text-base text-muted-foreground">
               This saved item could not be found. It may have been deleted.
             </p>
           </div>
@@ -108,12 +107,12 @@ export default function App() {
 
       {activeRoute === "chat" && (
         <ChatView
-          messages={messages}
+          chat={chat}
+          items={items}
           user={user}
-          loading={false}
-          sending={chatSending}
-          error={chatError}
-          onSendMessage={(msg) => handleSendChat(msg)}
+          onOpenChat={(id) => navigate(id ? `/chat/${encodeURIComponent(id)}` : "/chat")}
+          onDeleteChat={handleDeleteChat}
+          onSaveNote={handleSaveNote}
           onOpenItem={(id) => navigate(`/item/${encodeURIComponent(id)}`)}
         />
       )}

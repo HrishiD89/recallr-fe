@@ -1,25 +1,46 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { ChatMessage, ChatSourceRef, UserProfile } from "../types";
+import {
+  ArrowUp,
+  ArrowUpRight,
+  History,
+  MessagesSquare,
+} from "lucide-react";
+import { AnswerText } from "../components/AnswerText";
+import { ChatHistory } from "../components/ChatHistory";
+import { ChatSettingsBar } from "../components/ChatSettingsBar";
+import { SaveNoteButton } from "../components/SaveNoteButton";
+import { SuggestedQuestions } from "../components/SuggestedQuestions";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
+import { Skeleton } from "../components/ui/skeleton";
+import type { ChatMessage, ChatSourceRef, SavedItem, UserProfile } from "../types";
+import type { Chat } from "../useChat";
 
 interface ChatViewProps {
-  messages: ChatMessage[];
+  chat: Chat;
+  items: SavedItem[];
   user: UserProfile;
-  loading: boolean;
-  sending: boolean;
-  error: string | null;
-  onSendMessage: (message: string) => Promise<void>;
+  /** Null starts a new chat. */
+  onOpenChat: (id: string | null) => void;
+  onDeleteChat: (id: string) => Promise<void>;
+  onSaveNote: (messageId: string) => Promise<void>;
   onOpenItem: (itemId: string) => void;
 }
 
 export function ChatView({
-  messages,
+  chat,
+  items,
   user,
-  loading,
-  sending,
-  error,
-  onSendMessage,
+  onOpenChat,
+  onDeleteChat,
+  onSaveNote,
   onOpenItem,
 }: ChatViewProps) {
+  const { thread, messages, loading, sending, suggesting, error } = chat;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const busy = loading || sending || suggesting;
+  const lastId = messages[messages.length - 1]?.id;
   const [input, setInput] = useState("");
   const [highlightedSourceKey, setHighlightedSourceKey] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -27,15 +48,34 @@ export function ChatView({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, sending]);
+  }, [lastId, sending]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || busy) return;
     setInput("");
-    await onSendMessage(trimmed);
+    if (!(await chat.send(trimmed))) setInput((typed) => typed || trimmed);
   };
+
+  const hasReadyItems = items.some((item) => item.status === "Ready");
+
+  const openChat = (id: string | null) => {
+    setHistoryOpen(false);
+    // On an empty /chat the URL doesn't change, so clear the draft here.
+    if (id === null) chat.openDraft();
+    onOpenChat(id);
+  };
+
+  const history = (
+    <ChatHistory
+      conversations={chat.conversations}
+      openId={thread.id}
+      onOpen={openChat}
+      onRename={chat.rename}
+      onDelete={onDeleteChat}
+    />
+  );
 
   const handleCitationClick = (msgId: string, citeNumber: number) => {
     const key = `${msgId}-${citeNumber}`;
@@ -49,162 +89,198 @@ export function ChatView({
     }
   };
 
-  const renderProseWithCitations = (msg: ChatMessage) => {
-    const parts = msg.content.split(/(\[\d+\])/g);
-    return (
-      <p className="font-body-lg text-body-lg text-on-surface leading-relaxed">
-        {parts.map((part, idx) => {
-          const match = part.match(/^\[(\d+)\]$/);
-          if (!match) {
-            return <React.Fragment key={idx}>{part}</React.Fragment>;
-          }
-          const num = Number(match[1]);
-          return (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => handleCitationClick(msg.id, num)}
-              className="inline-flex items-center justify-center w-5 h-5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm align-middle mx-space-xs hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {num}
-            </button>
-          );
-        })}
-      </p>
-    );
-  };
-
   return (
-    <div className="w-full max-w-[720px] mx-auto px-space-lg pt-space-lg flex flex-col justify-between min-h-[calc(100vh-3.5rem)]">
-      <div className="flex flex-col">
-        <div className="flex items-baseline justify-between pb-space-lg">
-          <h1 className="font-headline-md text-headline-md text-on-surface">Chat</h1>
-          <span className="font-label-md text-label-md text-on-surface-variant tabular-nums">
-            {user.chatToday} / {user.ragLimit} today
-          </span>
-        </div>
+    <div className="mx-auto w-full max-w-[1040px] px-4 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      <aside
+        aria-label="Chat history"
+        className="hidden pt-8 lg:sticky lg:top-14 lg:block lg:max-h-[calc(100vh-3.5rem)] lg:self-start lg:overflow-y-auto lg:pb-6"
+      >
+        {history}
+      </aside>
 
-        <div
-          className="flex flex-col gap-space-xl py-space-md"
-          id="chat-thread"
-          aria-live="polite"
-          aria-busy={sending}
-        >
-          {loading && messages.length === 0 ? (
-            <div className="flex flex-col gap-space-md animate-pulse">
-              <div className="self-end h-12 w-64 bg-surface-container-low rounded-xl" />
-              <div className="h-28 w-full bg-surface-container-low rounded-xl" />
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="left" className="w-[300px] overflow-y-auto p-4">
+          <SheetTitle className="text-sm font-medium">Chats</SheetTitle>
+          {history}
+        </SheetContent>
+      </Sheet>
+
+      <div className="flex min-h-[calc(100vh-3.5rem)] w-full max-w-[720px] flex-col pt-8">
+        <div className="flex flex-col">
+          <div className="flex items-center justify-between gap-3 pb-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-ml-2 shrink-0 lg:hidden"
+                aria-label="Chat history"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History className="size-4" />
+              </Button>
+              <h1 className="truncate text-2xl font-semibold tracking-tight">
+                {thread.id ? thread.title : "Chat"}
+              </h1>
             </div>
-          ) : messages.length === 0 ? (
-            <div className="py-space-xl flex flex-col items-center gap-space-sm text-center">
-              <span className="material-symbols-outlined text-icon-lg text-outline">
-                forum
-              </span>
-              <p className="font-body-lg text-body-lg text-on-surface">
-                Ask anything across the articles and videos in your library.
-              </p>
-              <p className="font-body-md text-body-md text-on-surface-variant max-w-[46ch]">
-                Answers cite the saved items they draw from, so you can jump back to the source.
-              </p>
-            </div>
-          ) : (
-            messages.map((msg) =>
-              msg.role === "user" ? (
-                <div
-                  key={msg.id}
-                  className="self-end max-w-[82%] bg-surface-container-low text-on-surface rounded-xl px-space-lg py-space-md"
-                >
-                  <p className="font-body-lg text-body-lg text-on-surface">{msg.content}</p>
-                </div>
-              ) : (
-                <div key={msg.id} className="flex flex-col gap-space-lg">
-                  {renderProseWithCitations(msg)}
+            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+              {chat.model?.ownKey
+                ? "Your API key"
+                : user.plan === "PRO"
+                ? "Unlimited"
+                : `${user.chatToday} / ${user.ragLimit} today`}
+            </span>
+          </div>
 
-                  {msg.sources && msg.sources.length > 0 && (
-                    <div className="flex flex-col gap-space-sm pt-space-xs">
-                      {msg.sources.map((src: ChatSourceRef) => {
-                        const sourceKey = `${msg.id}-${src.number}`;
-                        const isHighlighted = highlightedSourceKey === sourceKey;
-                        return (
-                          <button
-                            key={sourceKey}
-                            ref={(el) => {
-                              sourceRefs.current[sourceKey] = el;
-                            }}
-                            type="button"
-                            onClick={() => onOpenItem(src.itemId)}
-                            className={`group shadow-sm rounded-xl p-space-md flex items-center justify-between gap-space-md hover:bg-surface-container-low transition-colors text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                              isHighlighted
-                                ? "bg-surface-container-low"
-                                : "bg-surface-container-lowest"
-                            }`}
-                          >
-                            <div className="flex items-center gap-space-md min-w-0">
-                              <span className="w-7 h-7 rounded-lg bg-secondary-container text-primary-container font-label-md text-label-md flex items-center justify-center shrink-0 tabular-nums">
-                                {src.number}
-                              </span>
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-title-md text-title-md text-on-surface truncate">
-                                  {src.title}
-                                </span>
-                                <span className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                                  {src.domain}
-                                </span>
-                              </div>
-                            </div>
-                            <span className="material-symbols-outlined text-icon-md text-on-surface-variant group-hover:text-primary transition-colors shrink-0">
-                              arrow_outward
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )
-            )
-          )}
-
-          {sending && (
-            <div className="flex flex-col gap-space-sm" role="status">
-              <span className="font-body-sm text-body-sm text-on-surface-variant">
-                Reading your library…
-              </span>
-              <div className="h-4 w-3/4 rounded bg-surface-container-low animate-pulse" />
-              <div className="h-4 w-5/6 rounded bg-surface-container-low animate-pulse" />
-              <div className="h-4 w-2/3 rounded bg-surface-container-low animate-pulse" />
-            </div>
-          )}
-
-          {error && (
-            <p className="font-body-sm text-body-sm text-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <div ref={bottomRef} />
-        </div>
-      </div>
-
-      <div className="sticky bottom-0 pb-space-lg pt-space-md bg-surface/95 backdrop-blur-sm">
-        <form className="flex items-center gap-space-sm" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask anything about what you've saved…"
-            aria-label="Ask anything about what you've saved"
-            className="flex-1 min-h-[44px] bg-surface-container-lowest shadow-sm rounded-xl px-space-md py-space-sm font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            aria-label="Send message"
-            className="w-11 h-11 rounded-xl bg-primary-container text-on-primary flex items-center justify-center hover:bg-primary transition-colors shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          <div
+            className="flex flex-col gap-10 py-2"
+            id="chat-thread"
+            aria-live="polite"
+            aria-busy={sending}
           >
-            <span className="material-symbols-outlined text-icon-lg">arrow_upward</span>
-          </button>
-        </form>
+            {chat.hasEarlier && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-center"
+                disabled={busy}
+                onClick={() => void chat.loadEarlier()}
+              >
+                Load earlier messages
+              </Button>
+            )}
+
+            {loading && messages.length === 0 ? (
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-12 w-64 self-end rounded-xl" />
+                <Skeleton className="h-24 w-full rounded-xl" />
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-16 text-center">
+                <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <MessagesSquare className="size-4" aria-hidden="true" />
+                </div>
+                <p className="text-base">
+                  {thread.mode === "LIBRARY"
+                    ? "Ask anything across what you've saved."
+                    : "Learn about any topic, connected to what you've saved."}
+                </p>
+                <p className="max-w-[46ch] text-sm text-muted-foreground">
+                  {thread.mode === "LIBRARY"
+                    ? "Answers come only from your saved items and cite them."
+                    : "Answers use the model's own knowledge, so check important facts. Saved items are cited where they help."}
+                </p>
+                <div className="flex w-full flex-col items-center pt-4">
+                  <SuggestedQuestions chat={chat} disabled={busy} available={hasReadyItems} />
+                </div>
+              </div>
+            ) : (
+              messages.map((msg) =>
+                msg.role === "user" ? (
+                  <div
+                    key={msg.id}
+                    className="max-w-[82%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground"
+                  >
+                    <p className="text-base leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                  </div>
+                ) : (
+                  <div key={msg.id} className="flex flex-col gap-4">
+                    <AnswerText
+                      text={msg.content}
+                      sources={msg.sources ?? []}
+                      className="text-base"
+                      onCite={(sourceNumber) => handleCitationClick(msg.id, sourceNumber)}
+                    />
+
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {msg.sources.map((src: ChatSourceRef) => {
+                          const sourceKey = `${msg.id}-${src.number}`;
+                          const isHighlighted = highlightedSourceKey === sourceKey;
+                          return (
+                            <button
+                              key={sourceKey}
+                              ref={(el) => {
+                                sourceRefs.current[sourceKey] = el;
+                              }}
+                              type="button"
+                              onClick={() => onOpenItem(src.itemId)}
+                              className={`group flex items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none ${
+                                isHighlighted ? "bg-accent/70" : "bg-card"
+                              }`}
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold tabular-nums">
+                                  {src.number}
+                                </span>
+                                <div className="flex min-w-0 flex-col">
+                                  <span className="truncate text-sm font-medium">{src.title}</span>
+                                  <span className="truncate text-xs text-muted-foreground">
+                                    {src.domain}
+                                  </span>
+                                </div>
+                              </div>
+                              <ArrowUpRight
+                                className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <SaveNoteButton messageId={msg.id} onSave={onSaveNote} />
+                  </div>
+                )
+              )
+            )}
+
+            {sending && (
+              <div className="flex flex-col gap-2" role="status">
+                <span className="text-xs text-muted-foreground">
+                  {thread.mode === "LIBRARY" ? "Reading your library…" : "Thinking…"}
+                </span>
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+            )}
+
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div ref={bottomRef} />
+          </div>
+        </div>
+
+        <div className="sticky bottom-0 bg-background/95 pb-6 pt-4 backdrop-blur-sm">
+          <ChatSettingsBar chat={chat} items={items} disabled={busy} />
+          <form className="flex items-center gap-2 pt-3" onSubmit={handleSubmit}>
+            <Input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                thread.mode === "LIBRARY" ? "Ask about what you've saved…" : "Ask about any topic…"
+              }
+              aria-label="Your question"
+              maxLength={4000}
+              className="h-11"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              disabled={busy || !input.trim()}
+              aria-label="Send message"
+              className="size-11 shrink-0 rounded-lg"
+            >
+              <ArrowUp className="size-4" />
+            </Button>
+          </form>
+        </div>
       </div>
     </div>
   );

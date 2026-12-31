@@ -1,12 +1,23 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { CirclePlay, FileText, Layers, LayoutGrid, List, Search, X } from "lucide-react";
 import { ItemCard } from "../components/ItemCard";
 import { ItemRow } from "../components/ItemRow";
+import { Button } from "../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
+import { Input } from "../components/ui/input";
+import { Skeleton } from "../components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { errorMessage } from "../errors";
-import type { SavedItem, UserProfile } from "../types";
+import type { SavedItem } from "../types";
 
 interface LibraryViewProps {
   items: SavedItem[];
-  user: UserProfile;
   loading: boolean;
   onSaveLink: (url: string) => Promise<void>;
   onOpenItem: (itemId: string) => void;
@@ -20,10 +31,10 @@ type ViewMode = "list" | "cards";
 
 const VIEW_MODE_KEY = "recallr_library_view_mode";
 
-const TYPE_OPTIONS: { value: TypeFilter; label: string; icon: string }[] = [
-  { value: "all", label: "All types", icon: "layers" },
-  { value: "article", label: "Articles", icon: "article" },
-  { value: "video", label: "Videos", icon: "play_circle" },
+const TYPE_OPTIONS: { value: TypeFilter; label: string; Icon: typeof Layers }[] = [
+  { value: "all", label: "All types", Icon: Layers },
+  { value: "article", label: "Articles", Icon: FileText },
+  { value: "video", label: "Videos", Icon: CirclePlay },
 ];
 
 export function LibraryView({
@@ -41,7 +52,6 @@ export function LibraryView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_MODE_KEY);
@@ -51,8 +61,6 @@ export function LibraryView({
     }
   });
 
-  const typeMenuRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
     try {
       window.localStorage.setItem(VIEW_MODE_KEY, viewMode);
@@ -60,26 +68,6 @@ export function LibraryView({
       // Ignore storage errors
     }
   }, [viewMode]);
-
-  useEffect(() => {
-    if (!typeMenuOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (typeMenuRef.current && !typeMenuRef.current.contains(e.target as Node)) {
-        setTypeMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setTypeMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [typeMenuOpen]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -117,279 +105,189 @@ export function LibraryView({
     }
   };
 
-  const selectedTypeOption =
-    TYPE_OPTIONS.find((opt) => opt.value === typeFilter) || TYPE_OPTIONS[0];
+  const selectedType = TYPE_OPTIONS.find((opt) => opt.value === typeFilter) ?? TYPE_OPTIONS[0];
+  const filtersActive =
+    statusFilter !== "all" || typeFilter !== "all" || searchQuery.trim() !== "";
 
   return (
     <div
-      className={`w-full mx-auto px-space-lg pt-space-lg pb-space-xl flex flex-col transition-[max-width] duration-200 ${
+      className={`mx-auto flex w-full flex-col px-4 pb-16 pt-8 transition-[max-width] duration-200 ${
         viewMode === "cards" ? "max-w-[1040px]" : "max-w-[720px]"
       }`}
     >
-      <div className="flex flex-col gap-space-md pb-space-md border-b border-outline-variant/30 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-col gap-space-xs min-w-0">
-          <h1 className="font-headline-md text-headline-md text-on-surface">Library</h1>
-          <p className="font-body-sm text-body-sm text-outline tabular-nums">
-            {loading && items.length === 0
-              ? "Loading saved links…"
-              : filteredItems.length === items.length
-                ? `${items.length} saved`
-                : `${filteredItems.length} of ${items.length} shown`}
-          </p>
-        </div>
-
-        <form
-          className="flex items-start gap-space-sm w-full lg:w-[400px] lg:max-w-[400px] lg:shrink-0"
-          onSubmit={handleSubmit}
-        >
-          <div className="flex-1 min-w-0 h-[44px] bg-surface-container-lowest rounded-lg shadow-sm flex items-center px-space-md gap-space-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
-            <span className="material-symbols-outlined text-icon-md text-outline shrink-0">link</span>
-            <input
-              type="text"
-              inputMode="url"
-              value={linkInput}
-              onChange={(e) => {
-                setLinkInput(e.target.value);
-                if (formError) setFormError(null);
-              }}
-              placeholder="Paste a link to save it…"
-              aria-label="Paste a link to save it"
-              aria-invalid={formError ? true : undefined}
-              className="w-full h-full bg-transparent font-body-md text-body-md text-on-surface placeholder:text-secondary focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="h-[44px] px-space-md bg-primary-container text-on-primary font-label-lg text-label-lg rounded-lg hover:bg-primary transition-colors shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-default whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {submitting ? "Saving…" : "Save"}
-          </button>
-        </form>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Library</h1>
+        <p className="font-mono text-xs tabular-nums text-muted-foreground">
+          {loading && items.length === 0
+            ? "Loading saved links…"
+            : filteredItems.length === items.length
+              ? `${items.length} saved`
+              : `${filteredItems.length} of ${items.length} shown`}
+        </p>
       </div>
 
+      <form className="mt-4 flex items-center gap-2" onSubmit={handleSubmit}>
+        <Input
+          type="text"
+          inputMode="url"
+          value={linkInput}
+          onChange={(e) => {
+            setLinkInput(e.target.value);
+            if (formError) setFormError(null);
+          }}
+          placeholder="Paste a link to save it…"
+          aria-label="Paste a link to save it"
+          aria-invalid={formError ? true : undefined}
+        />
+        <Button type="submit" disabled={submitting} className="shrink-0">
+          {submitting ? "Saving…" : "Save"}
+        </Button>
+      </form>
+
       {formError && (
-        <p className="mt-space-sm font-body-sm text-body-sm text-error" role="alert">
+        <p className="mt-2 text-sm text-destructive" role="alert">
           {formError}
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-space-sm pt-space-md pb-space-md">
-        <div
-          role="group"
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={statusFilter}
+          onValueChange={(v) => v && setStatusFilter(v as StatusFilter)}
           aria-label="Filter by read state"
-          className="flex items-center gap-space-xs shrink-0"
         >
-          {(["all", "unread", "read"] as const).map((filterKey) => {
-            const active = statusFilter === filterKey;
-            const label = filterKey === "all" ? "All" : filterKey === "unread" ? "Unread" : "Read";
-            return (
-              <button
-                key={filterKey}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setStatusFilter(filterKey)}
-                className={`h-8 px-space-md rounded-full font-label-md text-label-md transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  active
-                    ? "bg-secondary-container text-on-surface"
-                    : "text-outline hover:bg-surface-container-low hover:text-on-surface"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
+          <ToggleGroupItem value="all" className="rounded-l-md rounded-r-none px-3">
+            All
+          </ToggleGroupItem>
+          <ToggleGroupItem value="unread" className="rounded-none border-x-0 px-3">
+            Unread
+          </ToggleGroupItem>
+          <ToggleGroupItem value="read" className="rounded-l-none rounded-r-md px-3">
+            Read
+          </ToggleGroupItem>
+        </ToggleGroup>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-space-sm">
-          <div className="relative h-8 flex-1 min-w-[150px] max-w-[240px] bg-surface-container-lowest rounded-lg shadow-sm flex items-center px-space-sm gap-space-xs focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
-            <span className="material-symbols-outlined text-icon-sm text-outline shrink-0">search</span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter…"
-              aria-label="Filter saved links"
-              className="w-full h-full min-w-0 bg-transparent font-body-sm text-body-sm text-on-surface placeholder:text-secondary focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear filter"
-                className="text-outline hover:text-on-surface transition-colors cursor-pointer shrink-0 rounded-sm"
-              >
-                <span className="material-symbols-outlined text-icon-sm">close</span>
-              </button>
-            )}
-          </div>
-          <div className="relative shrink-0" ref={typeMenuRef}>
+        <div className="relative ml-auto w-full min-w-[150px] max-w-[240px] flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter…"
+            aria-label="Filter saved links"
+            className="h-8 pl-8 text-xs"
+          />
+          {searchQuery && (
             <button
               type="button"
-              onClick={() => setTypeMenuOpen((prev) => !prev)}
-              aria-haspopup="listbox"
-              aria-expanded={typeMenuOpen}
-              aria-label="Filter by type"
-              className={"h-8 px-space-sm bg-surface-container-lowest rounded-lg shadow-sm flex items-center gap-space-xs font-label-md text-label-md text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"}
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear filter"
+              className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
-              <span className="material-symbols-outlined text-icon-sm shrink-0">
-                {selectedTypeOption.icon}
-              </span>
-              <span>{selectedTypeOption.label}</span>
-              <span
-                className={`material-symbols-outlined text-icon-sm text-outline transition-transform duration-150 ${
-                  typeMenuOpen ? "rotate-180" : ""
-                }`}
-              >
-                expand_more
-              </span>
+              <X className="size-3.5" />
             </button>
+          )}
+        </div>
 
-            {typeMenuOpen && (
-              <div
-                role="listbox"
-                aria-label="Content types"
-                className="absolute right-0 mt-space-xs w-40 rounded-xl bg-surface-container-lowest border border-outline-variant/50 py-space-xs z-30"
-              >
-                {TYPE_OPTIONS.map((option) => {
-                  const selected = option.value === typeFilter;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => {
-                        setTypeFilter(option.value);
-                        setTypeMenuOpen(false);
-                      }}
-                      className={`w-full px-space-sm py-space-sm flex items-center justify-between gap-space-sm text-left font-label-md text-label-md transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${
-                        selected
-                          ? "bg-secondary-container text-on-surface"
-                          : "text-on-surface hover:bg-surface-container-low"
-                      }`}
-                    >
-                      <span className="flex items-center gap-space-sm whitespace-nowrap">
-                        <span className="material-symbols-outlined text-icon-sm text-on-surface-variant">
-                          {option.icon}
-                        </span>
-                        <span>{option.label}</span>
-                      </span>
-                      {selected && (
-                        <span className="material-symbols-outlined text-icon-sm text-on-surface">check</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div
-            role="group"
-            aria-label="Library layout"
-            className="ml-space-sm h-8 shrink-0 flex items-center gap-space-xs"
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 px-2 text-xs">
+              <selectedType.Icon className="size-3.5" aria-hidden="true" />
+              {selectedType.label}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuRadioGroup
+              value={typeFilter}
+              onValueChange={(v) => setTypeFilter(v as TypeFilter)}
+            >
+              {TYPE_OPTIONS.map((option) => (
+                <DropdownMenuRadioItem key={option.value} value={option.value}>
+                  {option.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={viewMode}
+          onValueChange={(v) => v && setViewMode(v as ViewMode)}
+          aria-label="Library layout"
+          className="ml-1"
+        >
+          <ToggleGroupItem
+            value="list"
+            aria-label="List view"
+            className="rounded-l-md rounded-r-none px-2"
           >
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              aria-label="List view"
-              aria-pressed={viewMode === "list"}
-              title="List view"
-              className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                viewMode === "list"
-                  ? "bg-secondary-container text-on-surface"
-                  : "text-outline hover:bg-surface-container-low hover:text-on-surface"
-              }`}
-            >
-              <span className="material-symbols-outlined text-icon-sm">view_agenda</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              aria-label="Card grid view"
-              aria-pressed={viewMode === "cards"}
-              title="Cards view"
-              className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                viewMode === "cards"
-                  ? "bg-secondary-container text-on-surface"
-                  : "text-outline hover:bg-surface-container-low hover:text-on-surface"
-              }`}
-            >
-              <span className="material-symbols-outlined text-icon-sm">grid_view</span>
-            </button>
-          </div>
-        </div>
+            <List className="size-3.5" />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="cards"
+            aria-label="Card grid view"
+            className="rounded-l-none rounded-r-md border-l-0 px-2"
+          >
+            <LayoutGrid className="size-3.5" />
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
       <div
-        className={`pt-space-sm ${
+        className={
           viewMode === "cards"
-            ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-md"
-            : "flex flex-col gap-space-sm"
-        }`}
+            ? "mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            : "mt-4 flex flex-col gap-2"
+        }
       >
         {loading && items.length === 0 ? (
           Array.from({ length: viewMode === "cards" ? 6 : 4 }).map((_, i) =>
             viewMode === "cards" ? (
-              <div
-                key={i}
-                className="min-h-[212px] w-full bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col justify-between animate-pulse"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-lg bg-surface-container-highest" />
-                  <div className="w-16 h-6 rounded-full bg-surface-container-low" />
-                </div>
-                <div className="flex flex-col gap-space-sm">
-                  <div className="h-4 w-3/4 rounded bg-surface-container-highest" />
-                  <div className="h-3 w-full rounded bg-surface-container-low" />
-                  <div className="h-3 w-5/6 rounded bg-surface-container-low" />
-                </div>
-                <div className="h-3 w-2/3 rounded bg-surface-container-low" />
-              </div>
+              <Skeleton key={i} className="h-[212px] w-full rounded-xl" />
             ) : (
-              <div
-                key={i}
-                className="h-[76px] w-full bg-surface-container-lowest rounded-xl shadow-sm px-space-md flex items-center gap-space-sm animate-pulse"
-              >
-                <div className="w-[44px] h-[44px] rounded-lg bg-surface-container-highest shrink-0" />
-                <div className="flex-1 flex flex-col gap-space-sm">
-                  <div className="h-3.5 w-48 rounded bg-surface-container-highest" />
-                  <div className="h-3 w-64 rounded bg-surface-container-low" />
-                </div>
-              </div>
+              <Skeleton key={i} className="h-[76px] w-full rounded-xl" />
             )
           )
         ) : filteredItems.length === 0 ? (
           <div
-            className={`bg-surface-container-lowest rounded-xl shadow-sm p-space-xl text-center flex flex-col items-center gap-space-md ${
+            className={`flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center ${
               viewMode === "cards" ? "col-span-full" : ""
             }`}
           >
-            <span className="material-symbols-outlined text-icon-lg text-outline">
-              {items.length === 0 ? "bookmark_add" : "search_off"}
-            </span>
-            <div className="flex flex-col gap-space-xs max-w-[42ch]">
-              <p className="font-body-md text-body-md text-on-surface">
+            <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Search className="size-4" aria-hidden="true" />
+            </div>
+            <div className="flex max-w-[42ch] flex-col gap-1">
+              <p className="font-medium">
                 {items.length === 0 ? "Your library is empty" : "No saved links match your filters"}
               </p>
-              <p className="font-body-sm text-body-sm text-on-surface-variant">
+              <p className="text-sm text-muted-foreground">
                 {items.length === 0
                   ? "Paste a link above to save your first read."
                   : "Try a different search term, or clear the filters to see everything."}
               </p>
             </div>
-            {(statusFilter !== "all" || typeFilter !== "all" || searchQuery.trim() !== "") && (
-              <button
-                type="button"
+            {filtersActive && (
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setStatusFilter("all");
                   setTypeFilter("all");
                   setSearchQuery("");
                 }}
-                className="px-space-md py-space-sm rounded-lg bg-secondary-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Clear filters
-              </button>
+              </Button>
             )}
           </div>
         ) : viewMode === "cards" ? (

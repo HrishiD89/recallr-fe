@@ -1,20 +1,25 @@
 import React, { useState } from "react";
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, Mail, Trash2 } from "lucide-react";
+import { ItemChat } from "../components/ItemChat";
 import { ItemMeta } from "../components/ItemMeta";
 import { StatusBadge } from "../components/StatusBadge";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Separator } from "../components/ui/separator";
 import { errorMessage } from "../errors";
 import type { SavedItem } from "../types";
+import type { Chat } from "../useChat";
 
 interface ItemViewProps {
   item: SavedItem;
   onBack: () => void;
   onToggleRead: (item: SavedItem) => Promise<void>;
-  onStudyItem: (item: SavedItem) => void;
+  onStudyItem: (item: SavedItem) => Promise<void>;
   onRetryItem: (itemId: string) => Promise<void>;
   onDeleteItem: (itemId: string) => Promise<void>;
+  onSaveNote: (messageId: string) => Promise<void>;
+  chat: Chat;
 }
-
-const BUTTON_BASE =
-  "inline-flex items-center gap-space-sm px-space-md py-space-sm rounded-lg font-label-lg text-label-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default";
 
 export function ItemView({
   item,
@@ -23,9 +28,12 @@ export function ItemView({
   onStudyItem,
   onRetryItem,
   onDeleteItem,
+  onSaveNote,
+  chat,
 }: ItemViewProps) {
   const [busyRead, setBusyRead] = useState(false);
   const [busyDelete, setBusyDelete] = useState(false);
+  const [busyStudy, setBusyStudy] = useState(false);
   const [busyRetry, setBusyRetry] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -49,38 +57,29 @@ export function ItemView({
   const isFailed = item.status === "Failed";
 
   return (
-    <div className="w-full max-w-[780px] mx-auto px-space-lg pt-space-lg pb-space-xl">
-      <div className="mb-space-lg">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-space-sm font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-colors group cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <span className="material-symbols-outlined text-icon-md transition-transform group-hover:-translate-x-0.5">
-            arrow_back
-          </span>
-          <span>Library</span>
-        </button>
-      </div>
+    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-4 pt-8 pb-16 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-10">
+      <div>
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2 mb-6 gap-1.5">
+          <ArrowLeft className="size-4" />
+          Library
+        </Button>
 
-      <article className="flex flex-col gap-space-lg">
-        <header className="flex flex-col gap-space-sm">
-          <div className="flex flex-wrap items-center gap-space-sm">
+        <article className="flex flex-col gap-6">
+        <header className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={item.status} />
-            {item.isRead && !isProcessing && (
-              <span className="font-label-md text-label-md text-secondary">Read</span>
-            )}
+            {item.isRead && !isProcessing && <Badge variant="outline">Read</Badge>}
           </div>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface">{item.title}</h1>
-          <div className="font-body-sm text-body-sm text-on-surface-variant">
+          <h1 className="text-3xl font-semibold tracking-tight text-balance">{item.title}</h1>
+          <div className="text-sm text-muted-foreground">
             <ItemMeta parts={[item.author, item.domain, item.relativeTime]} />
           </div>
           {item.type === "video" && item.embedUrl && (
-            <div className="mt-space-sm w-full max-w-[560px] aspect-video rounded-xl overflow-hidden bg-surface-container-low">
+            <div className="mt-2 aspect-video w-full max-w-[560px] overflow-hidden rounded-xl border bg-muted">
               <iframe
                 src={item.embedUrl}
                 title={item.title}
-                className="w-full h-full border-0"
+                className="h-full w-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
@@ -90,68 +89,67 @@ export function ItemView({
         </header>
 
         {isFailed ? (
-          <div className="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-md max-w-[65ch]">
-            <p className="font-body-md text-body-md text-error" role="alert">
-              {item.errorMessage || "We couldn't extract a summary from this link yet."}
+          <div className="flex max-w-[65ch] flex-col gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+            <p className="text-sm text-destructive" role="alert">
+              {item.isNote
+                ? "This note couldn't be prepared for search. Save it again from the chat."
+                : item.errorMessage || "We couldn't extract a summary from this link yet."}
             </p>
-            <div>
-              <button
-                type="button"
-                disabled={busyRetry}
-                onClick={() =>
-                  runAction(() => onRetryItem(item.id), setBusyRetry, "Couldn't retry. Try again.")
-                }
-                className={`${BUTTON_BASE} bg-primary-container text-on-primary hover:bg-primary`}
-              >
-                {busyRetry ? "Retrying…" : "Retry processing"}
-              </button>
-            </div>
+            {!item.isNote && (
+              <div>
+                <Button
+                  size="sm"
+                  disabled={busyRetry}
+                  onClick={() =>
+                    runAction(() => onRetryItem(item.id), setBusyRetry, "Couldn't retry. Try again.")
+                  }
+                >
+                  {busyRetry ? "Retrying…" : "Retry processing"}
+                </Button>
+              </div>
+            )}
           </div>
         ) : (
-          <div className="flex flex-col gap-space-sm max-w-[65ch]">
-            {isProcessing && (
-              <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
-                {item.summary ||
-                  "Summarizing this link now. Its distilled notes will appear here as soon as processing completes."}
-              </p>
-            )}
-            {!isProcessing && item.summary && (
-              <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
-                {item.summary}
-              </p>
-            )}
-            {!isProcessing && !item.summary && (
-              <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
-                No summary was extracted. Open the original to read it there, or study it from the
-                link.
-              </p>
-            )}
+          <div className="max-w-[65ch]">
+            <p className="text-base leading-relaxed whitespace-pre-wrap text-muted-foreground">
+              {isProcessing
+                ? item.summary ||
+                  "Summarizing this link now. Its distilled notes will appear here as soon as processing completes."
+                : item.summary ||
+                  "No summary was extracted. Open the original to read it there, or study it from the link."}
+            </p>
           </div>
         )}
 
+        {isFailed && item.isNote && (
+          <p className="max-w-[65ch] text-base leading-relaxed whitespace-pre-wrap text-muted-foreground">
+            {item.summary}
+          </p>
+        )}
+
         {actionError && (
-          <p className="font-body-sm text-body-sm text-error" role="alert">
+          <p className="text-sm text-destructive" role="alert">
             {actionError}
           </p>
         )}
 
-        <div className="pt-space-md border-t border-outline-variant/30 flex flex-wrap items-center justify-between gap-space-md">
-          <div className="flex flex-wrap items-center gap-space-sm">
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${BUTTON_BASE} bg-surface-container-lowest text-on-surface shadow-sm hover:bg-surface-container-low`}
-            >
-              <span>Open original</span>
-              <span className="material-symbols-outlined text-icon-sm text-on-surface-variant">
-                open_in_new
-              </span>
-            </a>
+        <Separator />
 
-            <button
-              type="button"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {!item.isNote && (
+              <Button variant="outline" asChild>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  Open original
+                  <ArrowUpRight className="size-4" />
+                </a>
+              </Button>
+            )}
+
+            <Button
+              variant={item.isRead ? "secondary" : "outline"}
               disabled={busyRead}
+              aria-pressed={item.isRead}
               onClick={() =>
                 runAction(
                   () => onToggleRead(item),
@@ -159,43 +157,43 @@ export function ItemView({
                   "Couldn't update read state. Try again."
                 )
               }
-              aria-pressed={item.isRead}
-              className={`${BUTTON_BASE} shadow-sm ${
-                item.isRead
-                  ? "bg-secondary-container text-on-surface hover:bg-surface-container-high"
-                  : "bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
-              }`}
             >
-              <span className="material-symbols-outlined text-icon-sm text-on-surface-variant">
-                {item.isRead ? "mark_email_unread" : "mark_email_read"}
-              </span>
-              <span>{item.isRead ? "Mark unread" : "Mark read"}</span>
-            </button>
+              {item.isRead ? <Mail className="size-4" /> : <Check className="size-4" />}
+              {item.isRead ? "Mark unread" : "Mark read"}
+            </Button>
 
-            <button
-              type="button"
-              onClick={() => onStudyItem(item)}
-              className={`${BUTTON_BASE} bg-primary-container text-on-primary hover:bg-primary`}
+            <Button
+              disabled={busyStudy || item.status !== "Ready"}
+              onClick={() =>
+                runAction(() => onStudyItem(item), setBusyStudy, "Couldn't start a study chat. Try again.")
+              }
             >
-              <span className="material-symbols-outlined text-icon-sm">auto_stories</span>
-              <span>Study this</span>
-            </button>
+              <BookOpen className="size-4" />
+              Study this
+            </Button>
           </div>
 
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             disabled={busyDelete}
+            aria-label="Delete saved item"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             onClick={() =>
               runAction(() => onDeleteItem(item.id), setBusyDelete, "Couldn't delete. Try again.")
             }
-            aria-label="Delete saved item"
-            className="inline-flex items-center gap-space-sm px-space-md py-space-sm rounded-lg font-label-lg text-label-lg text-on-surface-variant hover:bg-error-container hover:text-on-error-container transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default"
           >
-            <span className="material-symbols-outlined text-icon-md">delete</span>
-            <span>{busyDelete ? "Deleting…" : "Delete"}</span>
-          </button>
+            <Trash2 className="size-4" />
+            {busyDelete ? "Deleting…" : "Delete"}
+          </Button>
         </div>
       </article>
+      </div>
+
+      <ItemChat
+        item={item}
+        chat={chat}
+        onSaveNote={onSaveNote}
+      />
     </div>
   );
 }

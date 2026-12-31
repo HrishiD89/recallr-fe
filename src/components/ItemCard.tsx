@@ -1,7 +1,11 @@
-import type { SavedItem } from "../types";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { ItemIcon } from "./ItemIcon";
 import { ItemMeta } from "./ItemMeta";
 import { StatusBadge } from "./StatusBadge";
 import { activationProps } from "./itemActivation";
+import type { SavedItem } from "../types";
+import { Trash2 } from "lucide-react";
 
 interface ItemCardProps {
   item: SavedItem;
@@ -12,67 +16,64 @@ interface ItemCardProps {
 
 export function ItemCard({ item, onOpenItem, onRetryItem, onDeleteItem }: ItemCardProps) {
   return (
-    <article
+    <Card
       {...activationProps(() => onOpenItem(item.id))}
-      className="group bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col justify-between gap-space-md hover:shadow-md transition-shadow cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary min-h-[212px]"
+      className="group min-h-[212px] cursor-pointer gap-4 p-4 text-left transition-colors hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <div className="flex flex-col gap-space-sm">
-        <div className="flex items-center justify-between gap-space-sm">
-          <div className="w-10 h-10 rounded-lg bg-surface-container-highest shrink-0 flex items-center justify-center text-secondary group-hover:text-primary transition-colors">
-            <span className="material-symbols-outlined text-icon-lg">{item.icon}</span>
-          </div>
-          <StatusBadge status={item.status} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <ItemIcon name={item.icon} className="size-4" />
         </div>
-
-        <div className="flex flex-col gap-space-sm">
-          <h2
-            className={`font-title-md text-title-md line-clamp-2 ${
-              item.isRead
-                ? "text-secondary"
-                : "text-on-surface group-hover:text-primary transition-colors"
-            }`}
-          >
-            {item.title}
-          </h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-3 leading-relaxed">
-            {item.status === "Failed"
-              ? item.errorMessage || "Could not extract page content on initial attempt."
-              : item.summary ||
-                (item.status === "Pending" || item.status === "Processing"
-                  ? "Summarizing this link now. Distilled notes will appear once ready."
-                  : "No summary yet.")}
-          </p>
-        </div>
+        <StatusBadge status={item.status} />
       </div>
 
-      <div className="pt-space-sm border-t border-outline-variant/30 flex items-center justify-between gap-space-sm">
-        <p className="font-body-sm text-body-sm text-secondary truncate min-w-0">
+      <div className="flex flex-1 flex-col gap-2">
+        <h2
+          className={`line-clamp-2 text-balance font-semibold leading-snug tracking-tight ${
+            item.isRead ? "text-muted-foreground" : "text-foreground"
+          }`}
+        >
+          {item.title}
+        </h2>
+        <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+          {item.status === "Failed"
+            ? item.errorMessage || "Could not extract page content on initial attempt."
+            : item.summary ||
+              (item.status === "Pending" || item.status === "Processing"
+                ? "Summarizing this link now. Distilled notes will appear once ready."
+                : "No summary yet.")}
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t pt-3">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">
           <ItemMeta parts={[item.author, item.domain, item.relativeTime]} />
         </p>
 
         {item.status === "Failed" && (
-          <div
-            className="shrink-0 flex items-center gap-space-sm"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => void onRetryItem(item.id)}
-              className="font-label-md text-label-md text-primary-container hover:text-primary transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Retry
-            </button>
-            <button
-              type="button"
+          <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {!item.isNote && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={() => void onRetryItem(item.id)}
+              >
+                Retry
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-muted-foreground hover:text-destructive"
               aria-label="Delete"
               onClick={() => void onDeleteItem(item.id)}
-              className="text-outline hover:text-error transition-colors flex items-center cursor-pointer rounded-sm"
             >
-              <span className="material-symbols-outlined text-icon-sm">delete</span>
-            </button>
+              <Trash2 className="size-3.5" />
+            </Button>
           </div>
         )}
       </div>
-    </article>
+    </Card>
   );
 }
