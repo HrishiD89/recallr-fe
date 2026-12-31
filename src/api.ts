@@ -1,4 +1,15 @@
-import type { ChatMessage, ChatSourceRef, SavedItem, SharedItem, UserProfile } from "./types";
+import type {
+  AiSettings,
+  ChatMessage,
+  ChatModel,
+  ChatSettings,
+  ChatSourceRef,
+  Conversation,
+  ProviderModel,
+  SavedItem,
+  SharedItem,
+  UserProfile,
+} from "./types";
 
 const SESSION_KEY = "recallr_session_token";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "http://localhost:8080";
@@ -92,11 +103,11 @@ interface BackendUser {
 
 interface BackendContent {
   id: number | string;
-  url: string;
+  url: string | null;
   embedUrl: string | null;
   title: string | null;
   thumbnailUrl: string | null;
-  type: "YOUTUBE" | "TWITTER" | "INSTAGRAM" | "ARTICLE" | "OTHER";
+  type: "YOUTUBE" | "TWITTER" | "INSTAGRAM" | "ARTICLE" | "OTHER" | "NOTE";
   processingStatus: "PENDING" | "PROCESSING" | "READY" | "FAILED";
   read: boolean;
   createdAt: string;
@@ -106,16 +117,36 @@ interface BackendContent {
 }
 
 interface BackendRagSource {
+  number: number;
   contentId: number | string;
   title: string | null;
-  url: string;
+  url: string | null;
   chunkIndex: number;
   distance: number;
 }
 
+interface BackendConversation {
+  id: number | string;
+  title: string;
+  mode: Conversation["mode"];
+  style: Conversation["style"];
+  modelKey: string;
+  contentIds: (number | string)[];
+  updatedAt: string;
+}
+
+interface BackendMessage {
+  id: number | string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  sources: BackendRagSource[];
+  createdAt: string;
+}
+
 // ---- Mappers: backend DTOs -> frontend view models ----
 
-function domainOf(url: string): string {
+function domainOf(url: string | null): string {
+  if (!url) return "";
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -150,6 +181,8 @@ function iconFor(type: BackendContent["type"]): SavedItem["icon"] {
     case "TWITTER":
     case "INSTAGRAM":
       return "web";
+    case "NOTE":
+      return "description";
     case "ARTICLE":
       return "article";
     default:
@@ -161,11 +194,12 @@ function mapContent(c: BackendContent): SavedItem {
   return {
     id: String(c.id),
     userId: "",
-    title: c.title || domainOf(c.url) || c.url,
-    url: c.url,
-    domain: domainOf(c.url),
+    title: c.title || domainOf(c.url) || c.url || "Untitled",
+    url: c.url ?? "",
+    domain: c.type === "NOTE" ? "Note" : domainOf(c.url),
     author: c.author ?? "",
     type: c.type === "YOUTUBE" ? "video" : "article",
+    isNote: c.type === "NOTE",
     icon: iconFor(c.type),
     status: STATUS_MAP[c.processingStatus],
     isRead: c.read,
@@ -179,9 +213,9 @@ function mapContent(c: BackendContent): SavedItem {
 function mapShared(c: BackendContent): SharedItem {
   return {
     id: String(c.id),
-    title: c.title || domainOf(c.url) || c.url,
-    url: c.url,
-    domain: domainOf(c.url),
+    title: c.title || domainOf(c.url) || c.url || "Untitled",
+    url: c.url ?? "",
+    domain: c.type === "NOTE" ? "Note" : domainOf(c.url),
     author: c.author ?? "",
     type: c.type === "YOUTUBE" ? "video" : "article",
     icon: iconFor(c.type),
@@ -291,33 +325,157 @@ export async function deleteItem(id: string): Promise<void> {
   await apiFetch<void>(`/api/v1/content/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-export async function sendChatMessage(
-  message: string
-): Promise<{ assistantMessage: ChatMessage; user: UserProfile }> {
-  const data = await apiFetch<{ answer: string; sources: BackendRagSource[] }>("/api/v1/rag/query", {
-    method: "POST",
-    body: JSON.stringify({ query: message }),
-  });
-  const sources = Array.isArray(data.sources) ? data.sources : [];
-  // The backend strips inline "[Source N]" markers and returns the cited items in
-  // order. Number the chips [1], [2]… to match the source rows below the answer.
-  const assistantMessage: ChatMessage = {
-    id: `a_${Date.now()}`,
-    role: "assistant",
-    content: data.answer ?? "",
-    sources: sources.map(
-      (s, i): ChatSourceRef => ({
-        number: i + 1,
+// ---- Chat ----
+
+function mapConversation(c: BackendConversation): Conversation {
+  return {
+    id: String(c.id),
+    title: c.title,
+    mode: c.mode,
+    style: c.style,
+    modelKey: c.modelKey,
+    contentIds: c.contentIds.map(String),
+    relativeTime: relativeTime(c.updatedAt),
+  };
+}
+
+// Inline [n] markers in an answer refer to each source's number.
+function mapMessage(m: BackendMessage): ChatMessage {
+  return {
+    id: String(m.id),
+    role: m.role === "USER" ? "user" : "assistant",
+    content: m.content,
+    sources: m.sources.map(
+      (s): ChatSourceRef => ({
+        number: s.number,
         itemId: String(s.contentId),
-        title: s.title || domainOf(s.url) || s.url,
-        domain: domainOf(s.url),
+        title: s.title || domainOf(s.url) || s.url || "Untitled",
+        domain: s.url ? domainOf(s.url) : "Note",
       })
     ),
-    createdAt: new Date().toISOString(),
+    createdAt: m.createdAt,
   };
-  const { user } = await fetchMe();
-  if (!user) throw new Error("Session expired");
-  return { assistantMessage, user };
+}
+
+const AI = "/api/v1/ai";
+
+export async function fetchAiSettings(): Promise<AiSettings> {
+  return apiFetch<AiSettings>(`${AI}/settings`);
+}
+
+export async function saveAiKey(provider: string, apiKey: string): Promise<AiSettings> {
+  return apiFetch<AiSettings>(`${AI}/keys/${encodeURIComponent(provider)}`, {
+    method: "PUT",
+    body: JSON.stringify({ apiKey }),
+  });
+}
+
+export async function deleteAiKey(provider: string): Promise<AiSettings> {
+  return apiFetch<AiSettings>(`${AI}/keys/${encodeURIComponent(provider)}`, { method: "DELETE" });
+}
+
+export async function fetchProviderModels(provider: string): Promise<ProviderModel[]> {
+  return apiFetch<ProviderModel[]>(`${AI}/providers/${encodeURIComponent(provider)}/models`);
+}
+
+export async function addFavoriteModel(
+  provider: string,
+  { model, label }: ProviderModel
+): Promise<AiSettings> {
+  return apiFetch<AiSettings>(`${AI}/favorites`, {
+    method: "POST",
+    body: JSON.stringify({ provider, model, label }),
+  });
+}
+
+export async function deleteFavoriteModel(id: string): Promise<AiSettings> {
+  return apiFetch<AiSettings>(`${AI}/favorites/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+const CHATS = "/api/v1/chat/conversations";
+
+export async function fetchChatModels(): Promise<ChatModel[]> {
+  return apiFetch<ChatModel[]>("/api/v1/chat/models");
+}
+
+// Pass itemId to get only the chats limited to exactly that item.
+export async function fetchConversations(itemId?: string): Promise<Conversation[]> {
+  const query = itemId ? `?contentId=${encodeURIComponent(itemId)}` : "";
+  return (await apiFetch<BackendConversation[]>(`${CHATS}${query}`)).map(mapConversation);
+}
+
+export async function createConversation(settings: ChatSettings): Promise<Conversation> {
+  const { title, mode, style, modelKey, contentIds } = settings;
+  return mapConversation(
+    await apiFetch<BackendConversation>(CHATS, {
+      method: "POST",
+      body: JSON.stringify({ title, mode, style, modelKey, contentIds }),
+    })
+  );
+}
+
+export async function updateConversation(
+  id: string,
+  changes: Partial<ChatSettings>
+): Promise<Conversation> {
+  return mapConversation(
+    await apiFetch<BackendConversation>(`${CHATS}/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(changes),
+    })
+  );
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  await apiFetch<void>(`${CHATS}/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function fetchConversation(
+  id: string,
+  before?: string
+): Promise<{ conversation: Conversation; messages: ChatMessage[]; hasEarlier: boolean }> {
+  const query = before ? `?before=${encodeURIComponent(before)}` : "";
+  const data = await apiFetch<{
+    conversation: BackendConversation;
+    messages: BackendMessage[];
+    hasEarlier: boolean;
+  }>(`${CHATS}/${encodeURIComponent(id)}${query}`);
+  return {
+    conversation: mapConversation(data.conversation),
+    messages: data.messages.map(mapMessage),
+    hasEarlier: data.hasEarlier,
+  };
+}
+
+export async function askConversation(
+  id: string,
+  question: string
+): Promise<{ conversation: Conversation; userMessage: ChatMessage; assistantMessage: ChatMessage }> {
+  const data = await apiFetch<{
+    conversation: BackendConversation;
+    userMessage: BackendMessage;
+    assistantMessage: BackendMessage;
+  }>(`${CHATS}/${encodeURIComponent(id)}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ question }),
+  });
+  return {
+    conversation: mapConversation(data.conversation),
+    userMessage: mapMessage(data.userMessage),
+    assistantMessage: mapMessage(data.assistantMessage),
+  };
+}
+
+export async function suggestQuestions(id: string): Promise<string[]> {
+  return apiFetch<string[]>(`${CHATS}/${encodeURIComponent(id)}/suggestions`, { method: "POST" });
+}
+
+export async function saveAnswerAsNote(messageId: string): Promise<SavedItem> {
+  return mapContent(
+    await apiFetch<BackendContent>(`/api/v1/chat/messages/${encodeURIComponent(messageId)}/note`, {
+      method: "POST",
+    })
+  );
 }
 
 export async function revokeShareLink(): Promise<{ user: UserProfile }> {

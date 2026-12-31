@@ -36,28 +36,39 @@ All data comes from a separate Spring Boot backend at `../recallr-backend`
   changes, update the interfaces + mappers in `api.ts`, not the components.
 - Auth is a stateless JWT in `localStorage` (`recallr_session_token`);
   a 401 clears it and redirects to `/login`. Sign-out is client-side only.
-- Chat history is in-memory only — the backend does not persist conversations.
+- Chats are saved by the backend (`/api/v1/chat`). `src/useChat.ts` holds the one open
+  chat, used by both the chat page and the item page; `useWorkspace` composes it. A chat
+  with a null id is a draft, created on its first message, then `/chat/:id` is its URL.
+- `src/components/AiSettings.tsx` (Settings) manages the user's own API keys and favorite
+  models (`/api/v1/ai`). A key is only ever sent, never returned; `ownKey` models skip the daily limit.
+- Notes (`isNote`) are library items saved from an answer: no `url`, no retry.
 
 ## Styling conventions
 
-- Tailwind v4 via `@import "tailwindcss"`; **all design tokens live in the
-  `@theme` block of `src/index.css`** (Material 3-style colors, `space-*`
-  spacing, `headline-*`/`title-*`/`label-*`/`body-*` typography). Use those
-  token utilities (e.g. `text-headline-sm`, `px-space-lg`, `bg-surface`) instead
-  of arbitrary values or default Tailwind scale.
-- Icons are **Material Symbols ligature names** inside
-  `<span class="material-symbols-outlined">` (font loaded in `index.html`).
-  `lucide-react` is only used in `src/pages/LoginView.tsx` (the password
-  show/hide eye) — follow the Material Symbols pattern everywhere else.
-- Fonts (Inter, Newsreader, Material Symbols) load from Google Fonts in
-  `index.html` — no local font assets.
+- **shadcn/ui is the design system.** `components.json` points the CLI at
+  `src/index.css` and `@/components/ui`; primitives in `src/components/ui/` are
+  vendored (regenerate with `npx shadcn@latest add <name>`, don't hand-restyle
+  them). Compose them in `src/components/` and `src/pages/`.
+- Tailwind v4 via `@import "tailwindcss"`; **all colour lives as CSS custom
+  properties in the `:root` / `.dark` blocks of `src/index.css`**, exposed to
+  Tailwind through `@theme inline`. Use the utilities (`bg-background`,
+  `text-muted-foreground`, `border`, `bg-card`, `rounded-xl`) — never raw hex or
+  `oklch()` in components. The old Material-3 tokens (`bg-surface`,
+  `text-on-surface`, `space-*`, `headline-*`, `label-*`) no longer exist.
+- Icons are **lucide-react** (`size-4` in controls, `size-4` in nav). The API's
+  Material Symbols icon names are mapped to lucide in `src/components/ItemIcon.tsx`.
+- Fonts are **Geist** (all prose and UI) and **Geist Mono** (metadata via `ItemMeta`, counts, quotas),
+  loaded from Google Fonts in `index.html` — no local font assets, no serif.
+- Styling rules for new surfaces are in `DESIGN.md` (flat bordered surfaces, no
+  shadows on cards, no second accent hue).
 
 ## Gotchas
 
 - `vite.config.ts` has a custom `copy-unbundled-src-assets` plugin that copies
   `src/assets/` into `dist/` so root-relative URLs (`/src/assets/...`) survive
   the build. Do not remove it.
-- Path alias `@` maps to the repo root (also in `tsconfig.json` `paths`).
+- Path alias `@` maps to **`src/`** (both `vite.config.ts` `resolve.alias` and
+  `tsconfig.json` `paths`), matching shadcn's `@/components`, `@/lib/utils`.
 - `api.ts` has a stale comment claiming dev runs on port 5175; the config says
   3000. Trust `vite.config.ts`.
 - Git repo currently has staged-but-uncommitted files and no commits yet;

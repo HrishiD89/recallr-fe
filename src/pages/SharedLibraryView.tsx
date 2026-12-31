@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
+import { ArrowUpRight, Bookmark, Link2Off } from "lucide-react";
 import { fetchSharedLibrary } from "../api";
+import { ItemIcon } from "../components/ItemIcon";
 import { ItemMeta } from "../components/ItemMeta";
+import { Button } from "../components/ui/button";
+import { Skeleton } from "../components/ui/skeleton";
 import { errorMessage } from "../errors";
 import type { SharedItem } from "../types";
 
@@ -38,89 +42,86 @@ export function SharedLibraryView({ token, onGoHome }: SharedLibraryViewProps) {
   }, [token]);
 
   return (
-    <main className="min-h-screen w-full bg-surface flex items-start justify-center px-space-lg">
-      <div className="flex flex-col w-full">
-        <div className="w-full max-w-[680px] mx-auto py-space-xl flex flex-col gap-space-lg">
-          <header className="flex items-baseline justify-between gap-space-md">
-            <div className="flex items-baseline gap-space-sm">
-              <button
-                type="button"
-                onClick={onGoHome}
-                className="font-headline-sm text-headline-sm text-on-surface tracking-tight cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                recallr<span className="text-primary-container">.</span>
-              </button>
-              <h1 className="font-body-sm text-body-sm text-secondary">
-                {ownerUsername ? `${ownerUsername}'s shared library` : "Shared library"}
-              </h1>
-            </div>
-            {!loading && !error && (
-              <span className="font-body-sm text-body-sm text-secondary tabular-nums">
-                {items.length} saved
-              </span>
-            )}
-          </header>
-
-          {loading ? (
-            <div className="flex flex-col gap-space-sm" aria-busy="true" aria-label="Loading shared library">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-[76px] bg-surface-container-lowest rounded-xl p-space-md shadow-sm animate-pulse"
-                />
-              ))}
-            </div>
-          ) : error ? (
-            <div
-              className="bg-surface-container-lowest rounded-xl p-space-xl shadow-sm text-center flex flex-col items-center gap-space-md"
-              role="alert"
+    <main className="flex min-h-screen w-full justify-center bg-muted/40 px-4">
+      <div className="mx-auto flex w-full max-w-[680px] flex-col gap-6 py-12">
+        <header className="flex items-baseline justify-between gap-4">
+          <div className="flex items-baseline gap-2">
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="flex items-baseline gap-0.5 rounded-lg text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
             >
-              <span className="material-symbols-outlined text-icon-lg text-outline">link_off</span>
-              <p className="font-body-md text-body-md text-on-surface-variant">{error}</p>
-              <button
-                type="button"
-                onClick={onGoHome}
-                className="px-space-md py-space-sm rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Open Recallr
-              </button>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="bg-surface-container-lowest rounded-xl p-space-xl shadow-sm text-center flex flex-col items-center gap-space-sm">
-              <span className="material-symbols-outlined text-icon-lg text-outline">bookmark</span>
-              <p className="font-body-md text-body-md text-on-surface-variant">
-                No ready links have been shared yet.
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-space-sm">
-              {items.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center gap-space-md bg-surface-container-lowest rounded-xl px-space-md py-space-sm min-h-[76px] shadow-sm hover:bg-surface-container-low transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  <div className="w-11 h-11 shrink-0 rounded-lg bg-surface-container-highest flex items-center justify-center text-secondary group-hover:text-primary transition-colors">
-                    <span className="material-symbols-outlined text-icon-lg">{item.icon}</span>
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col gap-space-xs">
-                    <h2 className="font-label-lg text-label-lg text-on-surface truncate group-hover:text-primary transition-colors">
-                      {item.title}
-                    </h2>
-                    <p className="font-body-sm text-body-sm text-secondary truncate">
-                      <ItemMeta parts={[item.author, item.domain, item.relativeTime]} />
-                    </p>
-                  </div>
-                  <span className="material-symbols-outlined text-icon-md text-secondary group-hover:text-primary transition-colors shrink-0">
-                    arrow_outward
-                  </span>
-                </a>
-              ))}
-            </div>
+              <span className="text-base font-semibold tracking-tight">recallr</span>
+              <span className="size-1.5 rounded-full bg-foreground" />
+            </button>
+            <h1 className="text-xs text-muted-foreground">
+              {ownerUsername ? `${ownerUsername}'s shared library` : "Shared library"}
+            </h1>
+          </div>
+          {!loading && !error && (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {items.length} saved
+            </span>
           )}
-        </div>
+        </header>
+
+        {loading ? (
+          <div
+            className="flex flex-col gap-2"
+            aria-busy="true"
+            aria-label="Loading shared library"
+          >
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[76px] w-full rounded-xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <div
+            className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-12 text-center"
+            role="alert"
+          >
+            <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Link2Off className="size-4" aria-hidden="true" />
+            </div>
+            <p className="text-sm text-muted-foreground">{error}</p>
+            <Button onClick={onGoHome}>Open Recallr</Button>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border bg-card px-6 py-12 text-center">
+            <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Bookmark className="size-4" aria-hidden="true" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              No ready links have been shared yet.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {items.map((item) => (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex min-h-[76px] items-center gap-3 rounded-xl border bg-card px-4 py-2 transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <ItemIcon name={item.icon} className="size-4" />
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <h2 className="truncate font-medium">{item.title}</h2>
+                  <p className="truncate text-xs text-muted-foreground">
+                    <ItemMeta parts={[item.author, item.domain, item.relativeTime]} />
+                  </p>
+                </div>
+                <ArrowUpRight
+                  className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                  aria-hidden="true"
+                />
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );

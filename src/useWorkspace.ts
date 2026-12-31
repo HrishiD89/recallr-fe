@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  createConversation,
   deleteItem,
   fetchItems,
   fetchMe,
@@ -7,15 +8,15 @@ import {
   regenerateShareLink,
   retryItem,
   revokeShareLink,
+  saveAnswerAsNote,
   saveLink,
-  sendChatMessage,
   signIn,
   signUp,
   updateItemReadState,
 } from "./api";
-import { errorMessage } from "./errors";
 import { parseLocation } from "./routing";
-import type { ChatMessage, SavedItem, UserProfile } from "./types";
+import type { SavedItem, UserProfile } from "./types";
+import { useChat } from "./useChat";
 
 export function useWorkspace() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
@@ -23,11 +24,21 @@ export function useWorkspace() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [items, setItems] = useState<SavedItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
-  // Chat history lives client-side only; the backend does not persist conversations.
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [chatSending, setChatSending] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
   const [pollingIds, setPollingIds] = useState<string[]>([]);
+
+  const refreshUser = useCallback(async () => {
+    const { user: current } = await fetchMe();
+    if (current) setUser(current);
+  }, []);
+
+  // A draft became a real chat: put its id in the URL.
+  const showChatUrl = (id: string) => {
+    if (parseLocation(window.location.pathname).route !== "chat") return;
+    window.history.replaceState({}, "", `/chat/${id}`);
+    setPathname(`/chat/${id}`);
+  };
+
+  const chat = useChat(refreshUser, showChatUrl);
 
   const navigate = useCallback((nextPath: string) => {
     if (window.location.pathname !== nextPath) {
@@ -85,6 +96,24 @@ export function useWorkspace() {
     };
   }, [loadWorkspaceData, navigate]);
 
+  // Open the chat the URL points at.
+  const { openConversation, openDraft, openForItem, refreshList } = chat;
+  const signedIn = user !== null;
+  const { route, chatId, itemId } = parseLocation(pathname);
+  useEffect(() => {
+    if (!signedIn) return;
+    if (route === "chat") {
+      if (chatId) void openConversation(chatId);
+      else openDraft();
+    } else if (route === "item" && itemId) {
+      void openForItem(itemId);
+    }
+  }, [signedIn, route, chatId, itemId, openConversation, openDraft, openForItem]);
+
+  useEffect(() => {
+    if (signedIn && (route === "chat" || route === "item")) void refreshList();
+  }, [signedIn, route, refreshList]);
+
   // Poll actively saved / retried items until they settle into Ready or Failed
   useEffect(() => {
     if (pollingIds.length === 0 || !user) return;
@@ -125,7 +154,7 @@ export function useWorkspace() {
     await logout();
     setUser(null);
     setItems([]);
-    setMessages([]);
+    chat.reset();
     setPollingIds([]);
     navigate("/login");
   };
@@ -158,36 +187,30 @@ export function useWorkspace() {
     }
   };
 
-  const handleSendChat = async (message: string, focusItemId?: string) => {
-    setChatError(null);
-    const optimisticUserMsg: ChatMessage = {
-      id: `temp_${Date.now()}`,
-      role: "user",
-      content: message,
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, optimisticUserMsg]);
-    setChatSending(true);
-    try {
-      void focusItemId;
-      const res = await sendChatMessage(message);
-      setMessages((prev) => [
-        ...prev.filter((m) => m.id !== optimisticUserMsg.id),
-        res.assistantMessage,
-      ]);
-      setUser(res.user);
-    } catch (err) {
-      setMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
-      setChatError(errorMessage(err, "Could not reach Recallr assistant."));
-    } finally {
-      setChatSending(false);
-    }
+  const handleDeleteChat = async (id: string) => {
+    const wasOpen = parseLocation(pathname).chatId === id;
+    if ((await chat.remove(id)) && wasOpen) navigate("/chat");
   };
 
-  const handleStudyItem = (item: SavedItem) => {
-    navigate("/chat");
-    const prompt = `Help me study the key ideas and practical takeaways from "${item.title}".`;
-    void handleSendChat(prompt, item.id);
+  const handleSaveNote = async (messageId: string) => {
+    const note = await saveAnswerAsNote(messageId);
+    setItems((prev) => [note, ...prev]);
+    setPollingIds((prev) => [...prev, note.id]);
+    await refreshUser();
+  };
+
+  const handleStudyItem = async (item: SavedItem) => {
+    const created = await createConversation({
+      title: `Study: ${item.title}`.slice(0, 200),
+      mode: "LIBRARY",
+      style: "STUDY_GUIDE",
+      modelKey: null,
+      contentIds: [item.id],
+    });
+    const opened = await chat.openConversation(created.id);
+    navigate(`/chat/${created.id}`);
+    void chat.refreshList();
+    if (opened) void chat.send("Help me study the key ideas and practical takeaways.");
   };
 
   const handleRevokeShare = async () => {
@@ -206,9 +229,7 @@ export function useWorkspace() {
     user,
     items,
     itemsLoading,
-    messages,
-    chatSending,
-    chatError,
+    chat,
     navigate,
     handleSignIn,
     handleSignUp,
@@ -217,7 +238,8 @@ export function useWorkspace() {
     handleToggleRead,
     handleRetryItem,
     handleDeleteItem,
-    handleSendChat,
+    handleDeleteChat,
+    handleSaveNote,
     handleStudyItem,
     handleRevokeShare,
     handleRegenerateShare,

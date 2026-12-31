@@ -1,34 +1,35 @@
+import { Badge } from "../components/ui/badge";
 import type { SavedItem } from "../types";
 
 export function StatusBadge({ status }: { status: SavedItem["status"] }) {
   if (status === "Ready") {
     return (
-      <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container text-primary-container font-label-md text-label-md whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-primary-container" />
+      <Badge variant="secondary" className="gap-1.5 font-medium">
+        <span className="size-1.5 rounded-full bg-foreground/50" aria-hidden="true" />
         Ready
-      </span>
+      </Badge>
     );
   }
   if (status === "Processing") {
     return (
-      <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low text-tertiary font-label-md text-label-md whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-tertiary" />
+      <Badge variant="outline" className="gap-1.5 font-medium text-muted-foreground">
+        <span className="size-1.5 rounded-full bg-foreground/40 animate-pulse" aria-hidden="true" />
         Processing
-      </span>
+      </Badge>
     );
   }
   if (status === "Pending") {
     return (
-      <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant font-label-md text-label-md whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-outline" />
+      <Badge variant="outline" className="gap-1.5 font-medium text-muted-foreground">
+        <span className="size-1.5 rounded-full bg-border" aria-hidden="true" />
         Pending
-      </span>
+      </Badge>
     );
   }
   return (
-    <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container/60 text-error font-label-md text-label-md whitespace-nowrap">
-      <span className="w-1.5 h-1.5 rounded-full bg-error" />
+    <Badge variant="outline" className="gap-1.5 border-destructive/40 font-medium text-destructive">
+      <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
       Failed
-    </span>
+    </Badge>
   );
 }

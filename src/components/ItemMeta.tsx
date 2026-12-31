@@ -5,8 +5,8 @@ interface ItemMetaProps {
 }
 
 // Author, domain and relative time separated by middots. The backend often
-// returns an empty author string, so joining blindly leaves an orphan "· ".
+// returns an empty author string, so joining blindly leaves an orphan " · ".
 export function ItemMeta({ parts, className = "" }: ItemMetaProps) {
   const visible = parts.map((p) => (p ?? "").trim()).filter(Boolean);
-  return <span className={className}>{visible.join(" · ")}</span>;
+  return <span className={`font-mono ${className}`}>{visible.join(" · ")}</span>;
 }

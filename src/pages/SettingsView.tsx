@@ -1,4 +1,12 @@
 import React, { useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { AiSettings } from "../components/AiSettings";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Progress } from "../components/ui/progress";
+import { Separator } from "../components/ui/separator";
 import { errorMessage } from "../errors";
 import type { UserProfile } from "../types";
 
@@ -67,143 +75,123 @@ export function SettingsView({
   };
 
   return (
-    <div className="w-full max-w-[680px] mx-auto px-space-lg pt-space-lg pb-space-xl">
-      <header className="mb-space-xl">
-        <h1 className="font-headline-lg text-headline-lg text-on-surface">Settings</h1>
+    <div className="mx-auto w-full max-w-[680px] px-4 pt-8 pb-16">
+      <header className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       </header>
 
-      <div className="flex flex-col">
-        {/* 1) Account row */}
-        <section className="py-space-lg flex items-center justify-between gap-space-md">
-          <div className="flex flex-col gap-space-xs min-w-0">
-            <h2 className="font-title-md text-title-md text-on-surface">Account</h2>
-            <p className="font-body-sm text-body-sm text-on-surface-variant">
-              Personal reading room
-            </p>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">Account</CardTitle>
+        </CardHeader>
+        <CardContent className="flex items-center justify-between gap-4">
+          <p className="text-sm text-muted-foreground">Personal reading room</p>
+          <div className="flex items-center gap-2">
+            <span className="text-sm">{user.username}</span>
+            <Badge variant="secondary">{user.plan}</Badge>
           </div>
-          <div className="flex items-center gap-space-sm shrink-0">
-            <span className="font-body-md text-body-md text-on-surface">{user.username}</span>
-            <span className="px-space-sm py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm tracking-wide">
-              {user.plan}
-            </span>
-          </div>
-        </section>
+        </CardContent>
 
-        <div className="h-px w-full bg-outline-variant/30" />
+        <Separator />
 
-        {/* 2) Today row */}
-        <section className="py-space-lg flex flex-col gap-space-md">
-          <div className="flex items-baseline justify-between gap-space-md">
-            <h2 className="font-title-md text-title-md text-on-surface">Today</h2>
-            <span className="font-body-md text-body-md text-on-surface tabular-nums">
-              {user.savedToday} / {user.bookmarkLimit}
-            </span>
-          </div>
-          <div
-            className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden"
-            role="progressbar"
-            aria-label="Links saved today"
-            aria-valuemin={0}
-            aria-valuemax={user.bookmarkLimit}
-            aria-valuenow={user.savedToday}
-          >
-            <div
-              className="h-full rounded-full bg-primary-container transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">
+        <div className="flex items-baseline justify-between gap-4 px-6">
+          <h2 className="text-sm font-medium">Today</h2>
+          <span className="font-mono text-sm tabular-nums">
+            {user.plan === "PRO" ? "Unlimited" : `${user.savedToday} / ${user.bookmarkLimit}`}
+          </span>
+        </div>
+        <CardContent className="flex flex-col gap-3">
+          <Progress value={progressPct} aria-label="Links saved today" />
+          <p className="text-sm text-muted-foreground">
             {totalSavedCount} {totalSavedCount === 1 ? "link" : "links"} saved in total across your
             library.
           </p>
-        </section>
+        </CardContent>
 
-        <div className="h-px w-full bg-outline-variant/30" />
+        <Separator />
 
-        {/* 3) Share row */}
-        <section className="py-space-lg flex flex-col gap-space-md">
-          <div className="flex items-center justify-between gap-space-md">
-            <h2 className="font-title-md text-title-md text-on-surface">Share</h2>
-            {!user.shareRevoked && (
-              <button
-                type="button"
-                onClick={() => onOpenSharePreview(user.shareToken)}
-                className="font-label-md text-label-md text-primary-container hover:text-primary transition-colors cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Open shared view
-              </button>
-            )}
-          </div>
+        <div className="px-6">
+          <h2 className="text-sm font-medium">AI models</h2>
+        </div>
+        <CardContent>
+          <AiSettings />
+        </CardContent>
 
+        <Separator />
+
+        <div className="flex items-center justify-between gap-4 px-6">
+          <h2 className="text-sm font-medium">Share</h2>
+          {!user.shareRevoked && (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => onOpenSharePreview(user.shareToken)}
+            >
+              Open shared view
+            </Button>
+          )}
+        </div>
+        <CardContent className="flex flex-col gap-3">
           {!user.shareRevoked ? (
-            <div className="flex items-center justify-between gap-space-sm">
-              <div className="flex-1 min-w-0 px-space-sm py-space-sm rounded-lg bg-surface-container-lowest shadow-sm flex items-center">
-                <span className="font-body-sm text-body-sm text-on-surface-variant truncate select-all">
-                  {shareUrl}
-                </span>
-              </div>
-              <div className="flex items-center gap-space-xs shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  className="h-9 px-space-md rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  {copied ? "Copied" : "Copy"}
-                </button>
-                <button
-                  type="button"
-                  disabled={shareBusy}
-                  onClick={handleRevokeOrRegenerate}
-                  className="h-9 px-space-md rounded-lg bg-surface-container-lowest text-on-surface font-label-lg text-label-lg shadow-sm hover:bg-surface-container-high transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                  {shareBusy ? "Revoking…" : "Revoke"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-space-sm">
-              <span className="flex-1 min-w-0 font-body-sm text-body-sm text-on-surface-variant">
-                No active link
-              </span>
-              <button
-                type="button"
+            <div className="flex items-center gap-2">
+              <Input readOnly value={shareUrl} className="font-mono text-xs" />
+              <Button onClick={handleCopy} className="shrink-0">
+                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+              <Button
+                variant="outline"
                 disabled={shareBusy}
                 onClick={handleRevokeOrRegenerate}
-                className="h-9 px-space-md rounded-lg bg-surface-container-lowest text-on-surface font-label-lg text-label-lg shadow-sm hover:bg-surface-container-high transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="shrink-0"
+              >
+                {shareBusy ? "Revoking…" : "Revoke"}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="flex-1 min-w-0 text-sm text-muted-foreground">No active link</span>
+              <Button
+                variant="outline"
+                disabled={shareBusy}
+                onClick={handleRevokeOrRegenerate}
+                className="shrink-0"
               >
                 {shareBusy ? "Creating…" : "Create share link"}
-              </button>
+              </Button>
             </div>
           )}
 
-          <p className="font-body-sm text-body-sm text-on-surface-variant">
+          <p className="text-sm text-muted-foreground">
             {user.shareRevoked
               ? "Your previous share link is no longer active. Create a new link to share your reading list again."
               : "Anyone with this link can view your shared reading list. Revoking will immediately disable the current URL."}
           </p>
-        </section>
+        </CardContent>
 
-        <div className="h-px w-full bg-outline-variant/30" />
+        <Separator />
 
-        {/* Sign out action */}
-        <div className="pt-space-lg flex flex-col gap-space-sm">
+        <CardContent className="flex flex-col gap-3">
           {actionError && (
-            <p className="font-body-sm text-body-sm text-error" role="alert">
+            <p className="text-sm text-destructive" role="alert">
               {actionError}
             </p>
           )}
           <div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={signingOut}
               onClick={handleSignOut}
-              className="font-label-lg text-label-lg text-on-surface-variant hover:text-error transition-colors cursor-pointer rounded-lg px-space-sm py-space-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 disabled:cursor-default"
+              className="text-muted-foreground hover:text-destructive"
             >
               {signingOut ? "Signing out…" : "Sign out"}
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
+
       <span className="sr-only" role="status">
         {copied ? "Share link copied to clipboard" : ""}
       </span>
